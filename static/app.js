@@ -368,6 +368,8 @@ async function deleteTask(taskId) {
 }
 
 // ========== 新建任务 ==========
+let isCreatingTask = false;
+
 function initNewTask() {
     const input = document.getElementById('new-task-input');
     const expandBtn = document.getElementById('btn-expand-task');
@@ -385,22 +387,28 @@ function initNewTask() {
     // 回车快速创建
     input.addEventListener('keypress', async (e) => {
         if (e.key === 'Enter') {
+            if (isCreatingTask) return;
             const title = input.value.trim();
             if (title) {
+                isCreatingTask = true;
                 await createTaskWithSubtasks(title, state.newTaskPriority);
                 resetNewTaskForm();
+                isCreatingTask = false;
             }
         }
     });
     
     // 保存按钮
     saveBtn.addEventListener('click', async () => {
+        if (isCreatingTask) return;
         const title = input.value.trim();
         const dueDate = document.getElementById('new-task-due-date').value || null;
         
         if (title) {
+            isCreatingTask = true;
             await createTaskWithSubtasks(title, state.newTaskPriority, dueDate);
             resetNewTaskForm();
+            isCreatingTask = false;
         }
     });
     
@@ -623,6 +631,9 @@ function closeEditModal() {
     state.editingTaskId = null;
 }
 
+let isSavingEdit = false;
+let isAddingSubtask = false;
+
 function initEditModal() {
     // 关闭按钮
     document.getElementById('btn-close-modal').addEventListener('click', closeEditModal);
@@ -639,6 +650,8 @@ function initEditModal() {
     
     // 保存
     document.getElementById('btn-save-edit').addEventListener('click', async () => {
+        if (isSavingEdit) return;
+        
         const priorityBtn = document.querySelector('.edit-priority-selector .priority-btn.active');
         const updates = {
             title: document.getElementById('edit-task-title').value.trim(),
@@ -646,8 +659,13 @@ function initEditModal() {
             due_date: document.getElementById('edit-task-due-date').value || null
         };
 
-        await updateTask(state.editingTaskId, updates);
-        closeEditModal();
+        isSavingEdit = true;
+        try {
+            await updateTask(state.editingTaskId, updates);
+            closeEditModal();
+        } finally {
+            isSavingEdit = false;
+        }
     });
     
     // 删除
@@ -660,21 +678,35 @@ function initEditModal() {
     const addSubtaskBtn = document.getElementById('btn-add-subtask');
     
     addSubtaskBtn.addEventListener('click', async () => {
+        if (isAddingSubtask) return;
+        
         const title = addSubtaskInput.value.trim();
         if (title && state.editingTaskId) {
-            await createSubtask(state.editingTaskId, title);
-            addSubtaskInput.value = '';
-            await loadAndRenderSubtasksInModal(state.editingTaskId);
+            isAddingSubtask = true;
+            try {
+                await createSubtask(state.editingTaskId, title);
+                addSubtaskInput.value = '';
+                await loadAndRenderSubtasksInModal(state.editingTaskId);
+            } finally {
+                isAddingSubtask = false;
+            }
         }
     });
     
     addSubtaskInput.addEventListener('keypress', async (e) => {
         if (e.key === 'Enter') {
+            if (isAddingSubtask) return;
+            
             const title = addSubtaskInput.value.trim();
             if (title && state.editingTaskId) {
-                await createSubtask(state.editingTaskId, title);
-                addSubtaskInput.value = '';
-                await loadAndRenderSubtasksInModal(state.editingTaskId);
+                isAddingSubtask = true;
+                try {
+                    await createSubtask(state.editingTaskId, title);
+                    addSubtaskInput.value = '';
+                    await loadAndRenderSubtasksInModal(state.editingTaskId);
+                } finally {
+                    isAddingSubtask = false;
+                }
             }
         }
     });
@@ -682,6 +714,7 @@ function initEditModal() {
 
 // ========== 列表管理 ==========
 let contextMenuListId = null;
+let isSavingList = false;
 
 function initListModal() {
     const modal = document.getElementById('list-modal');
@@ -698,22 +731,29 @@ function initListModal() {
     
     // 保存（创建或编辑）
     document.getElementById('btn-save-list').addEventListener('click', async () => {
+        if (isSavingList) return;
+        
         const name = document.getElementById('new-list-name').value.trim();
         const tag = document.getElementById('list-tag').value.trim();
         const editId = document.getElementById('edit-list-id').value;
         
         if (!name) return;
         
-        if (editId) {
-            // 编辑模式
-            await updateList(parseInt(editId), name, tag);
-        } else {
-            // 新建模式
-            await createList(name, tag);
+        isSavingList = true;
+        try {
+            if (editId) {
+                // 编辑模式
+                await updateList(parseInt(editId), name, tag);
+            } else {
+                // 新建模式
+                await createList(name, tag);
+            }
+            
+            closeListModal();
+            resetListForm();
+        } finally {
+            isSavingList = false;
         }
-        
-        closeListModal();
-        resetListForm();
     });
     
     // 删除列表
