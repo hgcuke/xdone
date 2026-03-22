@@ -45,13 +45,12 @@
             <header class="toolbar">
                 <div class="toolbar-left">
                     <h2 class="current-list-name" id="current-list-name">全部任务</h2>
-                    <span class="task-count" id="task-count">0</span>
                 </div>
                 <div class="toolbar-right">
                     <div class="filter-group">
-                        <button class="filter-btn active" data-filter="all">全部</button>
-                        <button class="filter-btn" data-filter="pending">未完成</button>
-                        <button class="filter-btn" data-filter="completed">已完成</button>
+                        <button class="filter-btn active" data-filter="all">全部 <span class="filter-count" id="count-all">0</span></button>
+                        <button class="filter-btn" data-filter="pending">未完成 <span class="filter-count" id="count-pending">0</span></button>
+                        <button class="filter-btn" data-filter="completed">已完成 <span class="filter-count" id="count-completed">0</span></button>
                     </div>
                 </div>
             </header>

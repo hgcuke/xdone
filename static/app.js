@@ -17,33 +17,66 @@ const state = {
 };
 
 // ========== API 封装 ==========
+function getAuthHeaders() {
+    const token = localStorage.getItem('xdone_token');
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+}
+
+async function handleAuthError(response) {
+    if (response.status === 401) {
+        const data = await response.json();
+        if (data.auth_required) {
+            // 清除 token 并跳转到登录页
+            localStorage.removeItem('xdone_token');
+            window.location.href = '/login';
+            return null;
+        }
+    }
+    return response;
+}
+
 const api = {
     async get(url) {
-        const response = await fetch(url);
-        return response.json();
+        const response = await fetch(url, { headers: getAuthHeaders() });
+        const handled = await handleAuthError(response);
+        if (!handled) return {};
+        return handled.json();
     },
-    
+
     async post(url, data) {
         const response = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders(),
             body: JSON.stringify(data)
         });
-        return response.json();
+        const handled = await handleAuthError(response);
+        if (!handled) return {};
+        return handled.json();
     },
-    
+
     async put(url, data) {
         const response = await fetch(url, {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders(),
             body: JSON.stringify(data)
         });
-        return response.json();
+        const handled = await handleAuthError(response);
+        if (!handled) return {};
+        return handled.json();
     },
-    
+
     async delete(url) {
-        const response = await fetch(url, { method: 'DELETE' });
-        return response.json();
+        const response = await fetch(url, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+        const handled = await handleAuthError(response);
+        if (!handled) return {};
+        return handled.json();
     }
 };
 
@@ -161,7 +194,19 @@ async function loadTasks() {
     
     state.tasks = await api.get(`/api/tasks?${params}`);
     renderTasks();
-    updateTaskCount();
+    
+    // 获取所有任务的统计信息（不带 completed 过滤）
+    const statsParams = new URLSearchParams();
+    if (state.currentListId) statsParams.append('list_id', state.currentListId);
+    
+    const allTasks = await api.get(`/api/tasks?${statsParams}`);
+    const all = allTasks.length;
+    const completed = allTasks.filter(t => t.completed).length;
+    const pending = all - completed;
+    updateFilterCounts(all, pending, completed);
+    
+    // 刷新侧边栏列表统计
+    await loadLists();
 }
 
 function renderTasks() {
@@ -185,7 +230,7 @@ function renderTasks() {
         li.dataset.id = task.id;
         
         const priorityClass = getPriorityClass(task.priority);
-        const dueDateHtml = formatDueDate(task.due_date);
+        const dueDateHtml = task.completed ? '' : formatDueDate(task.due_date);
         const hasSubtasks = task.subtask_stats && task.subtask_stats.total > 0;
         const subtaskCountBadge = hasSubtasks
             ? `<span class="subtask-count-badge">${task.subtask_stats.completed}/${task.subtask_stats.total}</span>`
@@ -202,8 +247,6 @@ function renderTasks() {
                     <span class="task-priority ${priorityClass}"></span>
                     <span class="task-title">${escapeHtml(task.title)}</span>
                     ${subtaskCountBadge}
-                </div>
-                <div class="task-meta">
                     ${dueDateHtml}
                 </div>
             </div>
@@ -1087,9 +1130,10 @@ function initTheme() {
     mediaQuery.addEventListener('change', applyTheme);
 }
 
-function updateTaskCount() {
-    const count = state.tasks.length;
-    document.getElementById('task-count').textContent = count;
+function updateFilterCounts(all, pending, completed) {
+    document.getElementById('count-all').textContent = all;
+    document.getElementById('count-pending').textContent = pending;
+    document.getElementById('count-completed').textContent = completed;
 }
 
 // ========== 工具函数 ==========
@@ -1136,33 +1180,351 @@ function formatDueDate(dateStr) {
     return `<span class="task-due-date ${className}">${iconSvg}${text}</span>`;
 }
 
+// ========== Toast 提示 ==========
+function showToast(message, duration = 2000) {
+    // 移除已有的 toast
+    const existingToast = document.querySelector('.toast');
+    if (existingToast) {
+        existingToast.remove();
+    }
+
+    // 创建新的 toast
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.textContent = message;
+    document.body.appendChild(toast);
+
+    // 触发显示动画
+    requestAnimationFrame(() => {
+        toast.classList.add('show');
+    });
+
+    // 自动隐藏
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => {
+            toast.remove();
+        }, 300);
+    }, duration);
+}
+
 // ========== 设置页 ==========
+let settingsData = {
+    auth_enabled: false,
+    timezone: 'Asia/Shanghai'
+};
+
+async function loadSettings() {
+    try {
+        const data = await api.get('/api/settings');
+        if (data && !data.error) {
+            settingsData = data;
+        }
+    } catch (error) {
+        console.error('加载设置失败:', error);
+    }
+}
+
 function initSettings() {
     const btnSettings = document.getElementById('btn-settings');
     const mainContent = document.getElementById('main-content');
 
-    btnSettings.addEventListener('click', () => {
+    btnSettings.addEventListener('click', async () => {
         if (state.isSettingsView) {
             // 如果已经在设置页，则返回任务视图
             showTasksView();
             btnSettings.classList.remove('active');
         } else {
+            // 加载设置
+            await loadSettings();
+
             // 切换到设置页
-            mainContent.innerHTML = `
-                <header class="toolbar">
-                    <div class="toolbar-left">
-                        <h2 class="current-list-name">设置</h2>
-                    </div>
-                </header>
-                <div class="settings-page">
-                    <div class="settings-content">
-                        <p>设置内容待添加...</p>
-                    </div>
-                </div>
-            `;
+            renderSettingsPage();
             state.isSettingsView = true;
             btnSettings.classList.add('active');
         }
+    });
+}
+
+function renderSettingsPage() {
+    const mainContent = document.getElementById('main-content');
+
+    mainContent.innerHTML = `
+        <header class="toolbar">
+            <div class="toolbar-left">
+                <h2 class="current-list-name">设置</h2>
+            </div>
+        </header>
+        <div class="settings-page">
+            <div class="settings-content">
+                <!-- 认证设置 -->
+                <div class="settings-section">
+                    <h3 class="settings-section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                        </svg>
+                        认证功能
+                    </h3>
+
+                    <div class="settings-item">
+                        <div class="settings-item-info">
+                            <span class="settings-item-label">启用密码认证</span>
+                            <span class="settings-item-desc">开启后需要输入密码才能访问应用</span>
+                        </div>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="auth-toggle" ${settingsData.auth_enabled ? 'checked' : ''}>
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+
+                    <div class="settings-item" id="set-password-item" style="display: ${!settingsData.auth_enabled ? 'none' : 'flex'}">
+                        <div class="settings-item-info">
+                            <span class="settings-item-label">设置新密码</span>
+                            <span class="settings-item-desc">修改访问密码</span>
+                        </div>
+                        <button class="btn-secondary" id="btn-change-password">修改密码</button>
+                    </div>
+                </div>
+
+                <!-- 时区设置 -->
+                <div class="settings-section">
+                    <h3 class="settings-section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12 6 12 12 16 14"/>
+                        </svg>
+                        时区设置
+                    </h3>
+
+                    <div class="settings-item">
+                        <div class="settings-item-info">
+                            <span class="settings-item-label">时区</span>
+                            <span class="settings-item-desc">选择您所在的时区</span>
+                        </div>
+                        <select class="settings-select" id="timezone-select">
+                            <option value="Asia/Shanghai" ${settingsData.timezone === 'Asia/Shanghai' ? 'selected' : ''}>北京时间 (Asia/Shanghai)</option>
+                            <option value="Asia/Hong_Kong" ${settingsData.timezone === 'Asia/Hong_Kong' ? 'selected' : ''}>香港时间 (Asia/Hong_Kong)</option>
+                            <option value="Asia/Taipei" ${settingsData.timezone === 'Asia/Taipei' ? 'selected' : ''}>台北时间 (Asia/Taipei)</option>
+                            <option value="Asia/Tokyo" ${settingsData.timezone === 'Asia/Tokyo' ? 'selected' : ''}>东京时间 (Asia/Tokyo)</option>
+                            <option value="Asia/Seoul" ${settingsData.timezone === 'Asia/Seoul' ? 'selected' : ''}>首尔时间 (Asia/Seoul)</option>
+                            <option value="Asia/Singapore" ${settingsData.timezone === 'Asia/Singapore' ? 'selected' : ''}>新加坡时间 (Asia/Singapore)</option>
+                            <option value="America/New_York" ${settingsData.timezone === 'America/New_York' ? 'selected' : ''}>纽约时间 (America/New_York)</option>
+                            <option value="America/Los_Angeles" ${settingsData.timezone === 'America/Los_Angeles' ? 'selected' : ''}>洛杉矶时间 (America/Los_Angeles)</option>
+                            <option value="Europe/London" ${settingsData.timezone === 'Europe/London' ? 'selected' : ''}>伦敦时间 (Europe/London)</option>
+                            <option value="Europe/Paris" ${settingsData.timezone === 'Europe/Paris' ? 'selected' : ''}>巴黎时间 (Europe/Paris)</option>
+                            <option value="Australia/Sydney" ${settingsData.timezone === 'Australia/Sydney' ? 'selected' : ''}>悉尼时间 (Australia/Sydney)</option>
+                            <option value="UTC" ${settingsData.timezone === 'UTC' ? 'selected' : ''}>UTC</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 退出登录 -->
+                <div class="settings-section">
+                    <h3 class="settings-section-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                            <polyline points="16 17 21 12 16 7"/>
+                            <line x1="21" y1="12" x2="9" y2="12"/>
+                        </svg>
+                        账户
+                    </h3>
+
+                    <div class="settings-item">
+                        <div class="settings-item-info">
+                            <span class="settings-item-label">退出登录</span>
+                            <span class="settings-item-desc">清除登录状态</span>
+                        </div>
+                        <button class="btn-danger" id="btn-logout">退出</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 密码设置模态框 -->
+        <div class="modal" id="password-modal" style="display: none;">
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-small">
+                <div class="modal-header">
+                    <h3 id="password-modal-title">设置密码</h3>
+                    <button class="btn-close" id="btn-close-password-modal">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="password-input">密码</label>
+                        <input type="password" id="password-input" class="edit-task-title" placeholder="请输入密码" autocomplete="new-password">
+                    </div>
+                    <div class="form-group" id="confirm-password-group" style="margin-top: 16px;">
+                        <label for="confirm-password-input">确认密码</label>
+                        <input type="password" id="confirm-password-input" class="edit-task-title" placeholder="请再次输入密码" autocomplete="new-password">
+                    </div>
+                    <div class="error-message" id="password-error" style="color: var(--danger-color); font-size: 14px; margin-top: 12px;"></div>
+                </div>
+                <div class="modal-footer">
+                    <div class="modal-actions">
+                        <button class="btn-secondary" id="btn-cancel-password">取消</button>
+                        <button class="btn-primary" id="btn-save-password">确认</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    // 绑定事件
+    initSettingsEvents();
+}
+
+function initSettingsEvents() {
+    // 认证开关
+    const authToggle = document.getElementById('auth-toggle');
+    const setPasswordItem = document.getElementById('set-password-item');
+
+    // 密码模态框相关元素
+    const passwordModal = document.getElementById('password-modal');
+    const passwordInput = document.getElementById('password-input');
+    const confirmPasswordInput = document.getElementById('confirm-password-input');
+    const confirmPasswordGroup = document.getElementById('confirm-password-group');
+    const passwordError = document.getElementById('password-error');
+    const passwordModalTitle = document.getElementById('password-modal-title');
+
+    let passwordModalMode = 'setup'; // 'setup' 或 'change'
+
+    // 打开密码模态框
+    function openPasswordModal(mode) {
+        passwordModalMode = mode;
+        passwordModalTitle.textContent = mode === 'setup' ? '设置密码' : '修改密码';
+        // 设置密码和修改密码都显示确认密码
+        confirmPasswordGroup.style.display = 'block';
+        passwordInput.value = '';
+        confirmPasswordInput.value = '';
+        passwordError.textContent = '';
+        passwordModal.style.display = 'flex';
+        passwordInput.focus();
+    }
+
+    // 关闭密码模态框
+    function closePasswordModal() {
+        passwordModal.style.display = 'none';
+    }
+
+    // 保存密码
+    async function savePassword() {
+        const password = passwordInput.value.trim();
+        const confirmPassword = confirmPasswordInput.value.trim();
+
+        // 无论是设置密码还是修改密码，都需要确认密码
+        if (password !== confirmPassword) {
+            passwordError.textContent = '两次输入的密码不一致';
+            return;
+        }
+
+        if (passwordModalMode === 'setup') {
+            // 首次设置密码并开启认证
+            const result = await api.put('/api/settings', {
+                auth_enabled: true,
+                new_password: password
+            });
+
+            if (result.error) {
+                passwordError.textContent = result.error;
+                return;
+            }
+
+            setPasswordItem.style.display = 'flex';
+            closePasswordModal();
+            showToast('认证已开启，密码设置成功');
+        } else {
+            // 修改密码
+            const result = await api.put('/api/auth/password', { new_password: password });
+            if (result.success) {
+                closePasswordModal();
+                showToast('密码修改成功');
+            } else {
+                passwordError.textContent = result.error || '修改失败';
+            }
+        }
+    }
+
+    // 绑定模态框事件
+    document.getElementById('btn-close-password-modal').addEventListener('click', () => {
+        if (passwordModalMode === 'setup') {
+            authToggle.checked = false;
+        }
+        closePasswordModal();
+    });
+
+    document.getElementById('btn-cancel-password').addEventListener('click', () => {
+        if (passwordModalMode === 'setup') {
+            authToggle.checked = false;
+        }
+        closePasswordModal();
+    });
+
+    document.getElementById('btn-save-password').addEventListener('click', savePassword);
+
+    // 点击遮罩关闭
+    passwordModal.querySelector('.modal-overlay').addEventListener('click', () => {
+        if (passwordModalMode === 'setup') {
+            authToggle.checked = false;
+        }
+        closePasswordModal();
+    });
+
+    // 回车保存
+    passwordInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            if (passwordModalMode === 'setup') {
+                confirmPasswordInput.focus();
+            } else {
+                savePassword();
+            }
+        }
+    });
+
+    confirmPasswordInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            savePassword();
+        }
+    });
+
+    authToggle.addEventListener('change', async () => {
+        const enabled = authToggle.checked;
+
+        // 如果开启认证但没有密码，需要设置密码
+        if (enabled) {
+            openPasswordModal('setup');
+        } else {
+            // 关闭认证
+            const result = await api.put('/api/settings', { auth_enabled: false });
+            if (result.success) {
+                setPasswordItem.style.display = 'none';
+                showToast('认证已关闭');
+            }
+        }
+    });
+
+    // 修改密码
+    document.getElementById('btn-change-password').addEventListener('click', () => {
+        openPasswordModal('change');
+    });
+
+    // 时区选择
+    document.getElementById('timezone-select').addEventListener('change', async (e) => {
+        const timezone = e.target.value;
+        const result = await api.put('/api/settings', { timezone });
+        if (result.success) {
+            settingsData.timezone = timezone;
+        }
+    });
+
+    // 退出登录
+    document.getElementById('btn-logout').addEventListener('click', () => {
+        localStorage.removeItem('xdone_token');
+        window.location.href = '/login';
     });
 }
 
@@ -1176,13 +1538,12 @@ function showTasksView() {
         <header class="toolbar" id="toolbar">
             <div class="toolbar-left">
                 <h2 class="current-list-name" id="current-list-name">全部任务</h2>
-                <span class="task-count" id="task-count">0</span>
             </div>
             <div class="toolbar-right">
                 <div class="filter-group">
-                    <button class="filter-btn active" data-filter="all">全部</button>
-                    <button class="filter-btn" data-filter="pending">未完成</button>
-                    <button class="filter-btn" data-filter="completed">已完成</button>
+                    <button class="filter-btn active" data-filter="all">全部 <span class="filter-count" id="count-all">0</span></button>
+                    <button class="filter-btn" data-filter="pending">未完成 <span class="filter-count" id="count-pending">0</span></button>
+                    <button class="filter-btn" data-filter="completed">已完成 <span class="filter-count" id="count-completed">0</span></button>
                 </div>
             </div>
         </header>

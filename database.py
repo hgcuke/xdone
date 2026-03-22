@@ -79,8 +79,61 @@ def init_db():
         VALUES (1, '今日', '', -1)
     ''')
     
+    # 创建设置表
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            auth_enabled INTEGER DEFAULT 0,
+            password_hash TEXT DEFAULT '',
+            timezone TEXT DEFAULT 'Asia/Shanghai'
+        )
+    ''')
+    
+    # 插入默认设置
+    cursor.execute('''
+        INSERT OR IGNORE INTO settings (id, auth_enabled, password_hash, timezone)
+        VALUES (1, 0, '', 'Asia/Shanghai')
+    ''')
+    
     conn.commit()
     conn.close()
+
+
+# ========== 设置操作 ==========
+
+def get_settings():
+    """获取设置"""
+    conn = get_db()
+    row = conn.execute('SELECT * FROM settings WHERE id = 1').fetchone()
+    conn.close()
+    if row:
+        return dict(row)
+    return {'auth_enabled': 0, 'password_hash': '', 'timezone': 'Asia/Shanghai'}
+
+
+def update_settings(auth_enabled=None, password_hash=None, timezone=None):
+    """更新设置"""
+    conn = get_db()
+    updates = []
+    params = []
+    
+    if auth_enabled is not None:
+        updates.append('auth_enabled = ?')
+        params.append(1 if auth_enabled else 0)
+    if password_hash is not None:
+        updates.append('password_hash = ?')
+        params.append(password_hash)
+    if timezone is not None:
+        updates.append('timezone = ?')
+        params.append(timezone)
+    
+    if updates:
+        sql = f"UPDATE settings SET {', '.join(updates)} WHERE id = 1"
+        conn.execute(sql, params)
+        conn.commit()
+    
+    conn.close()
+    return get_settings()
 
 
 # ========== 列表操作 ==========

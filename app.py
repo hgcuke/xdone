@@ -8,11 +8,17 @@ from database import (
     update_list, delete_list, get_tasks, get_task_by_id,
     create_task, update_task, toggle_task_complete, delete_task,
     get_task_stats, clear_completed_tasks, get_subtasks, 
-    get_subtask_completion_stats, get_task_with_subtasks
+    get_subtask_completion_stats, get_task_with_subtasks,
+    get_settings, update_settings
 )
 import os
+import bcrypt
+import jwt
+from datetime import datetime, timedelta
+from functools import wraps
 
 app = Flask(__name__)
+app.config['SECRET_KEY'] = os.urandom(32)  # 用于 JWT 签名
 
 # 初始化数据库
 init_db()
@@ -20,12 +26,53 @@ init_db()
 # 创建默认列表（如果没有）
 @app.before_request
 def create_default_list():
+    # 跳过静态文件和认证相关请求
+    if request.path.startswith('/login') or request.path.startswith('/api/auth'):
+        return
     lists = get_all_lists()
     if not lists:
         create_list('默认列表', '#4A90D9')
 
 
+# ========== 认证装饰器 ==========
+
+def require_auth(f):
+    """需要认证的装饰器"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        settings = get_settings()
+        
+        # 如果认证未开启，直接通过
+        if not settings['auth_enabled']:
+            return f(*args, **kwargs)
+        
+        # 检查 token
+        token = None
+        auth_header = request.headers.get('Authorization')
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.split(' ')[1]
+        
+        if not token:
+            return jsonify({'error': '需要登录', 'auth_required': True}), 401
+        
+        try:
+            jwt.decode(token, app.config['SECRET_KEY'], algorithms=['HS256'])
+        except jwt.ExpiredSignatureError:
+            return jsonify({'error': '登录已过期', 'auth_required': True}), 401
+        except jwt.InvalidTokenError:
+            return jsonify({'error': '无效的登录凭证', 'auth_required': True}), 401
+        
+        return f(*args, **kwargs)
+    
+    return decorated_function
+
+
 # ========== 静态文件服务 ==========
+
+@app.route('/login')
+def login_page():
+    """登录页面"""
+    return send_from_directory('static', 'login.html')
 
 @app.route('/')
 def index():
@@ -36,9 +83,107 @@ def static_files(path):
     return send_from_directory('static', path)
 
 
+# ========== 认证 API ==========
+
+@app.route('/api/auth/status', methods=['GET'])
+def api_auth_status():
+    """获取认证状态"""
+    settings = get_settings()
+    return jsonify({
+        'auth_enabled': bool(settings['auth_enabled']),
+        'has_password': bool(settings['password_hash'])
+    })
+
+
+@app.route('/api/auth/login', methods=['POST'])
+def api_login():
+    """登录验证"""
+    data = request.json
+    password = data.get('password', '')
+    
+    settings = get_settings()
+    
+    # 如果认证未开启，直接返回成功
+    if not settings['auth_enabled']:
+        return jsonify({'success': True, 'token': None})
+    
+    # 验证密码
+    if not settings['password_hash']:
+        return jsonify({'error': '未设置密码'}), 400
+    
+    if bcrypt.checkpw(password.encode('utf-8'), settings['password_hash'].encode('utf-8')):
+        # 生成 JWT token
+        token = jwt.encode(
+            {'exp': datetime.utcnow() + timedelta(days=7)},
+            app.config['SECRET_KEY'],
+            algorithm='HS256'
+        )
+        return jsonify({'success': True, 'token': token})
+    else:
+        return jsonify({'error': '密码错误'}), 401
+
+
+@app.route('/api/auth/logout', methods=['POST'])
+def api_logout():
+    """退出登录（前端只需删除 token）"""
+    return jsonify({'success': True})
+
+
+@app.route('/api/auth/password', methods=['PUT'])
+@require_auth
+def api_update_password():
+    """修改密码"""
+    data = request.json
+    new_password = data.get('new_password', '').strip()
+    
+    # 生成密码哈希
+    password_hash = bcrypt.hashpw(new_password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+    update_settings(password_hash=password_hash)
+    
+    return jsonify({'success': True})
+
+
+@app.route('/api/settings', methods=['GET'])
+@require_auth
+def api_get_settings():
+    """获取设置"""
+    settings = get_settings()
+    return jsonify({
+        'auth_enabled': bool(settings['auth_enabled']),
+        'timezone': settings['timezone']
+    })
+
+
+@app.route('/api/settings', methods=['PUT'])
+@require_auth
+def api_update_settings():
+    """更新设置"""
+    data = request.json
+    settings = get_settings()
+    
+    auth_enabled = data.get('auth_enabled')
+    timezone = data.get('timezone')
+    
+    # 如果开启认证，必须提供密码
+    if auth_enabled:
+        if not data.get('new_password'):
+            return jsonify({'error': '开启认证必须设置密码'}), 400
+        new_password = data.get('new_password', '').strip()
+        password_hash = bcrypt.hashpw(new_password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+        update_settings(auth_enabled=True, password_hash=password_hash, timezone=timezone)
+    elif auth_enabled is False:
+        # 关闭认证时清除密码
+        update_settings(auth_enabled=False, password_hash='', timezone=timezone)
+    else:
+        update_settings(auth_enabled=auth_enabled, timezone=timezone)
+    
+    return jsonify({'success': True})
+
+
 # ========== 列表 API ==========
 
 @app.route('/api/lists', methods=['GET'])
+@require_auth
 def api_get_lists():
     """获取所有列表"""
     lists = get_all_lists()
@@ -50,6 +195,7 @@ def api_get_lists():
 
 
 @app.route('/api/lists', methods=['POST'])
+@require_auth
 def api_create_list():
     """创建新列表"""
     data = request.json
@@ -65,6 +211,7 @@ def api_create_list():
 
 
 @app.route('/api/lists/<int:list_id>', methods=['PUT'])
+@require_auth
 def api_update_list(list_id):
     """更新列表"""
     data = request.json
@@ -80,6 +227,7 @@ def api_update_list(list_id):
 
 
 @app.route('/api/lists/<int:list_id>', methods=['DELETE'])
+@require_auth
 def api_delete_list(list_id):
     """删除列表"""
     # 不能删除"今日"列表
@@ -98,6 +246,7 @@ def api_delete_list(list_id):
 
 
 @app.route('/api/lists/<int:list_id>/clear', methods=['POST'])
+@require_auth
 def api_clear_completed(list_id):
     """清除项目中的已完成任务"""
     count = clear_completed_tasks(list_id)
@@ -107,6 +256,7 @@ def api_clear_completed(list_id):
 # ========== 任务 API ==========
 
 @app.route('/api/tasks', methods=['GET'])
+@require_auth
 def api_get_tasks():
     """获取任务列表"""
     list_id = request.args.get('list_id', type=int)
@@ -136,6 +286,7 @@ def api_get_tasks():
 
 
 @app.route('/api/tasks', methods=['POST'])
+@require_auth
 def api_create_task():
     """创建新任务"""
     data = request.json
@@ -175,6 +326,7 @@ def api_create_task():
 
 
 @app.route('/api/tasks/<int:task_id>', methods=['GET'])
+@require_auth
 def api_get_task(task_id):
     """获取单个任务"""
     task = get_task_with_subtasks(task_id)
@@ -187,6 +339,7 @@ def api_get_task(task_id):
 
 
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
+@require_auth
 def api_update_task(task_id):
     """更新任务"""
     data = request.json
@@ -215,6 +368,7 @@ def api_update_task(task_id):
 
 
 @app.route('/api/tasks/<int:task_id>/toggle', methods=['POST'])
+@require_auth
 def api_toggle_task(task_id):
     """切换任务完成状态"""
     task = get_task_by_id(task_id)
@@ -233,6 +387,7 @@ def api_toggle_task(task_id):
 
 
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
+@require_auth
 def api_delete_task(task_id):
     """删除任务"""
     delete_task(task_id)
@@ -242,6 +397,7 @@ def api_delete_task(task_id):
 # ========== 统计 API ==========
 
 @app.route('/api/stats', methods=['GET'])
+@require_auth
 def api_get_stats():
     """获取统计信息"""
     list_id = request.args.get('list_id', type=int)
@@ -250,6 +406,7 @@ def api_get_stats():
 
 
 @app.route('/api/tasks/<int:task_id>/subtasks', methods=['GET'])
+@require_auth
 def api_get_subtasks(task_id):
     """获取子任务列表"""
     task = get_task_by_id(task_id)
