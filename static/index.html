@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>xdone - 个人待办</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%234A90D9'%3E%3Cpath d='M9.9997 15.1709L19.1921 5.97852L20.6063 7.39273L9.9997 17.9993L3.63574 11.6354L5.04996 10.2212L9.9997 15.1709Z'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 侧边栏 -->
+        <aside class="sidebar">
+            <div class="lists-section">
+                <div class="section-header">
+                    <span>XDONE</span>
+                    <div class="header-actions">
+                        <button class="btn-icon btn-settings" id="btn-settings" title="设置">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M2 18H9V20H2V18ZM2 11H11V13H2V11ZM2 4H22V6H2V4ZM20.674 13.0251L21.8301 12.634L22.8301 14.366L21.914 15.1711C21.9704 15.4386 22 15.7158 22 16C22 16.2842 21.9704 16.5614 21.914 16.8289L22.8301 17.634L21.8301 19.366L20.674 18.9749C20.2635 19.3441 19.7763 19.6295 19.2391 19.8044L19 21H17L16.7609 19.8044C16.2237 19.6295 15.7365 19.3441 15.326 18.9749L14.1699 19.366L13.1699 17.634L14.086 16.8289C14.0296 16.5614 14 16.2842 14 16C14 15.7158 14.0296 15.4386 14.086 15.1711L13.1699 14.366L14.1699 12.634L15.326 13.0251C15.7365 12.6559 16.2237 12.3705 16.7609 12.1956L17 11H19L19.2391 12.1956C19.7763 12.3705 20.2635 12.6559 20.674 13.0251ZM18 18C19.1046 18 20 17.1046 20 16C20 14.8954 19.1046 14 18 14C16.8954 14 16 14.8954 16 16C16 17.1046 16.8954 18 18 18Z"/>
+                            </svg>
+                        </button>
+                        <button class="btn-icon btn-filter-tag" id="btn-filter-tag" title="按标签筛选">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M10.9042 2.10025L20.8037 3.51446L22.2179 13.414L13.0255 22.6063C12.635 22.9969 12.0019 22.9969 11.6113 22.6063L1.71184 12.7069C1.32131 12.3163 1.32131 11.6832 1.71184 11.2926L10.9042 2.10025ZM11.6113 4.22157L3.83316 11.9997L12.3184 20.485L20.0966 12.7069L19.036 5.28223L11.6113 4.22157ZM13.7327 10.5855C12.9516 9.80448 12.9516 8.53815 13.7327 7.7571C14.5137 6.97606 15.78 6.97606 16.5611 7.7571C17.3421 8.53815 17.3421 9.80448 16.5611 10.5855C15.78 11.3666 14.5137 11.3666 13.7327 10.5855Z"/>
+                            </svg>
+                        </button>
+                        <button class="btn-icon btn-add-list" id="btn-add-list" title="新建项目">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M18 15L17.999 18H21V20H17.999L18 23H16L15.999 20H13V18H15.999L16 15H18ZM11 18V20H3V18H11ZM21 11V13H3V11H21ZM21 4V6H3V4H21Z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <ul class="lists-list" id="lists-container">
+                    <!-- 列表项由 JS 动态生成 -->
+                </ul>
+            </div>
+            
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content" id="main-content">
+            <!-- 顶部工具栏 -->
+            <header class="toolbar">
+                <div class="toolbar-left">
+                    <h2 class="current-list-name" id="current-list-name">全部任务</h2>
+                    <span class="task-count" id="task-count">0</span>
+                </div>
+                <div class="toolbar-right">
+                    <div class="filter-group">
+                        <button class="filter-btn active" data-filter="all">全部</button>
+                        <button class="filter-btn" data-filter="pending">未完成</button>
+                        <button class="filter-btn" data-filter="completed">已完成</button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- 新建任务输入框 -->
+            <div class="new-task-section">
+                <div class="new-task-input-wrapper">
+                    <input type="checkbox" class="new-task-checkbox" disabled>
+                    <input type="text" 
+                           class="new-task-input" 
+                           id="new-task-input" 
+                           placeholder="添加新任务..."
+                           autocomplete="off">
+                    <button class="btn-expand" id="btn-expand-task" title="展开详情">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M6 9l6 6 6-6"/>
+                        </svg>
+                    </button>
+                </div>
+                
+                <!-- 展开的任务详情 -->
+                <div class="new-task-details" id="new-task-details" style="display: none;">
+                    <!-- 子任务输入区域 -->
+                    <div class="new-subtasks-section" id="new-subtasks-section">
+                        <div class="new-subtasks-header">
+                            <label>子任务:</label>
+                        </div>
+                        <div class="new-subtasks-list" id="new-subtasks-list">
+                            <!-- 子任务项动态添加 -->
+                        </div>
+                        <div class="add-new-subtask-wrapper">
+                            <input type="text" 
+                                   class="add-new-subtask-input" 
+                                   id="add-new-subtask-input" 
+                                   placeholder="添加子任务..."
+                                   autocomplete="off">
+                            <button class="btn-add-new-subtask" id="btn-add-new-subtask">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M11 11V5H13V11H19V13H13V19H11V13H5V11H11Z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="task-options">
+                        <div class="priority-selector">
+                            <label>优先级:</label>
+                            <button class="priority-btn" data-priority="3" title="高">
+                                <span class="priority-dot priority-high"></span>
+                            </button>
+                            <button class="priority-btn" data-priority="2" title="中">
+                                <span class="priority-dot priority-medium"></span>
+                            </button>
+                            <button class="priority-btn" data-priority="1" title="低">
+                                <span class="priority-dot priority-low"></span>
+                            </button>
+                            <button class="priority-btn active" data-priority="0" title="无">
+                                <span class="priority-dot priority-none"></span>
+                            </button>
+                        </div>
+                        <div class="due-date-selector">
+                            <label>截止日期:</label>
+                            <input type="date" id="new-task-due-date">
+                        </div>
+                    </div>
+                    
+                    <div class="task-actions">
+                        <button class="btn-secondary" id="btn-cancel-task">取消</button>
+                        <button class="btn-primary" id="btn-save-task">保存</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 任务列表容器 -->
+            <div class="tasks-container" id="tasks-container">
+                <ul class="tasks-list" id="tasks-list">
+                    <!-- 任务项由 JS 动态生成 -->
+                </ul>
+
+                <!-- 空状态 -->
+                <div class="empty-state" id="empty-state" style="display: none;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M9 11l3 3L22 4"/>
+                        <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+                    </svg>
+                    <p>没有任务</p>
+                    <span>添加一个新任务开始吧</span>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- 编辑任务模态框 -->
+    <div class="modal" id="edit-modal" style="display: none;">
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>编辑任务</h3>
+                <button class="btn-close" id="btn-close-modal">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 6L6 18M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="text" class="edit-task-title" id="edit-task-title" placeholder="任务标题">
+                <div class="edit-task-options">
+                    <div class="edit-priority-selector">
+                        <label>优先级:</label>
+                        <button class="priority-btn" data-priority="3" title="高">
+                            <span class="priority-dot priority-high"></span>
+                        </button>
+                        <button class="priority-btn" data-priority="2" title="中">
+                            <span class="priority-dot priority-medium"></span>
+                        </button>
+                        <button class="priority-btn" data-priority="1" title="低">
+                            <span class="priority-dot priority-low"></span>
+                        </button>
+                        <button class="priority-btn" data-priority="0" title="无">
+                            <span class="priority-dot priority-none"></span>
+                        </button>
+                    </div>
+                    <div class="edit-due-date">
+                        <label>截止日期:</label>
+                        <input type="date" id="edit-task-due-date">
+                    </div>
+                </div>
+                
+                <!-- 子任务区域 -->
+                <div class="subtasks-section" id="subtasks-section">
+                    <div class="subtasks-header">
+                        <label>子任务:</label>
+                        <span class="subtasks-count" id="subtasks-count"></span>
+                    </div>
+                    <div class="subtasks-list" id="subtasks-list">
+                        <!-- 子任务列表由 JS 动态生成 -->
+                    </div>
+                    <div class="add-subtask-wrapper">
+                        <input type="text" 
+                               class="add-subtask-input" 
+                               id="add-subtask-input" 
+                               placeholder="添加子任务..."
+                               autocomplete="off">
+                        <button class="btn-add-subtask" id="btn-add-subtask">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M11 11V5H13V11H19V13H13V19H11V13H5V11H11Z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-danger" id="btn-delete-task">删除</button>
+                <div class="modal-actions">
+                    <button class="btn-secondary" id="btn-cancel-edit">取消</button>
+                    <button class="btn-primary" id="btn-save-edit">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新建/编辑列表模态框 -->
+    <div class="modal" id="list-modal" style="display: none;">
+        <div class="modal-overlay"></div>
+        <div class="modal-content modal-small">
+            <div class="modal-header">
+                <h3 id="list-modal-title">新建项目</h3>
+                <button class="btn-close" id="btn-close-list-modal">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 6L6 18M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="edit-list-id">
+                <input type="text" class="list-name-input" id="new-list-name" placeholder="项目名称">
+                <div class="tag-input-container">
+                    <input type="text" class="list-tag-input" id="list-tag" placeholder="标签名称">
+                    <button class="btn-tag-dropdown" id="btn-tag-dropdown" title="选择已有标签">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 16L6 10H18L12 16Z"/>
+                        </svg>
+                    </button>
+                    <div class="tag-dropdown-list" id="tag-dropdown-list" style="display: none;">
+                        <!-- 已有标签由 JS 动态生成 -->
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-danger" id="btn-delete-list" style="display: none;">删除</button>
+                <div class="modal-actions">
+                    <button class="btn-secondary" id="btn-cancel-list">取消</button>
+                    <button class="btn-primary" id="btn-save-list">创建</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 列表右键菜单 -->
+    <div class="context-menu" id="list-context-menu" style="display: none;">
+        <div class="context-menu-item" id="context-edit-list">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
+                <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+            编辑项目
+        </div>
+        <div class="context-menu-item" id="context-clear-completed">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                <line x1="9" y1="12" x2="15" y2="12"/>
+            </svg>
+            清除已完成
+        </div>
+        <div class="context-menu-item" id="context-delete-list">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/>
+                <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+            </svg>
+            删除项目
+        </div>
+    </div>
+
+    <!-- 标签筛选下拉菜单 -->
+    <div class="tag-filter-dropdown" id="tag-filter-dropdown" style="display: none;">
+        <div class="tag-filter-list" id="tag-filter-list">
+            <!-- 标签选项由 JS 动态生成 -->
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
