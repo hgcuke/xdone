@@ -1644,6 +1644,24 @@ function showTasksView() {
 
 // ========== 初始化 ==========
 document.addEventListener('DOMContentLoaded', async () => {
+    // 先检查认证状态
+    try {
+        const response = await fetch('/api/auth/status');
+        const data = await response.json();
+        
+        // 如果认证已开启，检查是否有 token
+        if (data.auth_enabled) {
+            const token = localStorage.getItem('xdone_token');
+            if (!token) {
+                // 没有 token，跳转到登录页
+                window.location.href = '/login';
+                return;
+            }
+        }
+    } catch (error) {
+        console.error('检查认证状态失败:', error);
+    }
+    
     initTheme();
     initNewTask();
     initEditModal();

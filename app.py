@@ -18,7 +18,8 @@ from datetime import datetime, timedelta
 from functools import wraps
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.urandom(32)  # 用于 JWT 签名
+# 使用固定密钥或环境变量，确保重启后 token 仍然有效
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'xdone-fixed-secret-key-2024')  # 用于 JWT 签名
 
 # 初始化数据库
 init_db()
